@@ -1763,8 +1763,18 @@ void MyMesh::handleCmdFrame(size_t len) {
     StrHelper::strncpy(channel.name, (char *)&cmd_frame[2], 32);
     memset(channel.channel.secret, 0, sizeof(channel.channel.secret));
     memcpy(channel.channel.secret, &cmd_frame[2 + 32], 16); // NOTE: only 128-bit supported
+  #ifdef DISPLAY_CLASS
+    ChannelDetails old;
+    bool replaced = getChannel(channel_idx, old) && memcmp(old.channel.secret, channel.channel.secret, sizeof(old.channel.secret)) != 0;
+  #endif
     if (setChannel(channel_idx, channel)) {
       saveChannels();
+  #ifdef DISPLAY_CLASS
+      if (replaced && (_prefs.isChannelOff(channel_idx) || _prefs.ui_send_ch == channel_idx + 1)) {
+        _prefs.channelReplaced(channel_idx);
+        savePrefs();
+      }
+  #endif
       writeOKFrame();
     } else {
       writeErrFrame(ERR_CODE_NOT_FOUND); // bad channel_idx
@@ -2492,7 +2502,7 @@ void MyMesh::checkCLIRescueCmd() {
       bool is_fs2 = false;
       if (memcmp(path, "UserData/", 9) == 0) {
         path += 8; // skip "UserData"
-      } else if (memcmp(path, "ExtraFS/", 8) == 0) {
+      } else if (memcmp(path, "ExtraFS/", 8) == 0 && _store->getSecondaryFS() != nullptr) {
         path += 7; // skip "ExtraFS"
         is_fs2 = true;
       } else {
@@ -2532,7 +2542,7 @@ void MyMesh::checkCLIRescueCmd() {
       bool is_fs2 = false;
       if (memcmp(path, "UserData/", 9) == 0) {
         path += 8; // skip "UserData"
-      } else if (memcmp(path, "ExtraFS/", 8) == 0) {
+      } else if (memcmp(path, "ExtraFS/", 8) == 0 && _store->getSecondaryFS() != nullptr) {
         path += 7; // skip "ExtraFS"
         is_fs2 = true;
       }

@@ -84,6 +84,10 @@ public:
   uint8_t ui_backlight_on_keys = 1;
   #endif
   uint8_t ui_backlight_on_msgs = 0;
+  #ifndef UI_SWAP_BUTTONS_DEFAULT
+    #define UI_SWAP_BUTTONS_DEFAULT 0
+  #endif
+  uint8_t ui_swap_buttons = UI_SWAP_BUTTONS_DEFAULT;   // BACKLIGHT_BTN boards: 1 = that button navigates, user button = light
 #ifdef UI_SCREENOFF_BLANK
   uint8_t ui_auto_off_blank = 1;
 #else
@@ -97,6 +101,25 @@ public:
 #else
   uint8_t ui_gps_action = 0;
 #endif
+  uint8_t ui_quiet_hours = 0;    // preset index, 0 = off
+  uint8_t ui_alarm = 0;          // preset index, 0 = off
+  uint8_t ui_send_ch = 0;        // "Send to": channel index + 1, 0 = not a channel
+  uint8_t ui_send_key[6] = {0};  // "Send to": contact key prefix, used when ui_send_ch is 0; all 0 = nobody
+  uint8_t ui_ch_off[8] = {0};    // channels hidden on this device, one bit each
+  uint8_t ui_panel_clean = 0;    // e-ink: 1 = the one-time deep clean after installing was done
+  uint8_t ui_batt_saver = 1;     // low battery: switch GPS off until charged
+  int32_t ui_spot_lat = 0, ui_spot_lon = 0;   // saved spot, 1e-6 degrees, 0,0 = none
+
+  bool isChannelOff(int i) const { return i >= 0 && i < 64 && (ui_ch_off[i >> 3] >> (i & 7) & 1); }
+  void setChannelOff(int i, bool off) {
+    if (i < 0 || i >= 64) return;
+    if (off) ui_ch_off[i >> 3] |= 1 << (i & 7); else ui_ch_off[i >> 3] &= ~(1 << (i & 7));
+  }
+  // the phone put another channel in this slot: choices made for the old one must not carry over
+  void channelReplaced(int i) {
+    setChannelOff(i, false);
+    if (ui_send_ch == i + 1) ui_send_ch = 0;
+  }
 #endif
 
 private:
@@ -268,11 +291,21 @@ private:
   	def("bl_dly", _parent->ui_backlight_delay);
   	def("bl_keys", _parent->ui_backlight_on_keys);
   	def("bl_msgs", _parent->ui_backlight_on_msgs);
+  	def("nav_btn", _parent->ui_swap_buttons);   // was "swap_btn": renamed so the old default does not stick
     def("max_partial", _parent->ui_max_partial);
   	def("off_blank", _parent->ui_auto_off_blank);
   	def("off_keep_msgs", _parent->ui_auto_off_keep_msgs);
     def("nd_name", _parent->ui_nd_name);
     def("gps_act", _parent->ui_gps_action);
+    def("quiet", _parent->ui_quiet_hours);
+    def("alarm", _parent->ui_alarm);
+    def("to_ch", _parent->ui_send_ch);   // was "send_ch", whose default was the Public channel
+    def("to_key", (void *) _parent->ui_send_key, sizeof(_parent->ui_send_key));
+    def("ch_off", (void *) _parent->ui_ch_off, sizeof(_parent->ui_ch_off));
+    def("panel_clean", _parent->ui_panel_clean);
+    def("saver", _parent->ui_batt_saver);
+    def("spot_lat", _parent->ui_spot_lat);
+    def("spot_lon", _parent->ui_spot_lon);
     }
   public:
     UI_Prefs(NodePrefs* parent) : _parent(parent) {}

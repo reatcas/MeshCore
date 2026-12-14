@@ -10,9 +10,14 @@ void TechoBoard::begin() {
 
   Wire.begin();
 
-  pinMode(SX126X_POWER_EN, OUTPUT);
-  digitalWrite(SX126X_POWER_EN, HIGH);
-  delay(10);   // give sx1262 some time to power up
+  // The SX1262 is powered through PIN_PWR_EN (P0.12, set in initVariant()).
+  // P1.05 is the L76K reset (active LOW): hold it released. This is the level
+  // the former SX126X_POWER_EN=37 code drove, now under its real name.
+#ifdef PIN_GPS_RESET
+  pinMode(PIN_GPS_RESET, OUTPUT);
+  digitalWrite(PIN_GPS_RESET, HIGH);
+#endif
+  delay(10);   // give sx1262 some time after power-up
 }
 
 uint16_t TechoBoard::getBattMilliVolts() {

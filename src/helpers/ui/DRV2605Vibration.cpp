@@ -33,6 +33,17 @@ void DRV2605Vibration::trigger(bool force) {
   drv.go();
 }
 
+void DRV2605Vibration::play(const uint8_t* seq, int n, bool force) {
+  if (!_ready || _quiet) return;
+  unsigned long now = millis();
+  if (!force && _last_trigger != 0 && now - _last_trigger < VIBRATION_TIMEOUT) return;
+  _last_trigger = now;
+  int i = 0;
+  for (; i < n && i < 7 && seq[i]; i++) drv.setWaveform(i, seq[i]);
+  drv.setWaveform(i, 0);   // end of sequence
+  drv.go();
+}
+
 void DRV2605Vibration::loop() {
 }
 

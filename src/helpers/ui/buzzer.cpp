@@ -28,6 +28,10 @@ void genericBuzzer::play(const char *melody) {
 //    Serial.println(isQuiet());
 }
 
+void genericBuzzer::stop() {
+    if (isPlaying()) rtttl::stop();
+}
+
 bool genericBuzzer::isPlaying() {
     return rtttl::isPlaying();
 }

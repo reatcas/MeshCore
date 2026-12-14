@@ -28,6 +28,7 @@ public:
   virtual void begin();
   virtual int check(bool repeat_click=false);  // returns one of BUTTON_EVENT_*
   void cancelClick();  // suppress next BUTTON_EVENT_CLICK (if already in DOWN state)
+  void setLongPress(int millis) { _long_millis = millis; }
   uint8_t getPin() { return _pin; }
   bool isPressed() const;
 };

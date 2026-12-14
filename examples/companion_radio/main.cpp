@@ -93,7 +93,11 @@ MultiSerialInterface interface_manager;
   #include <InternalFileSystem.h>
   #if defined(QSPIFLASH)
     #include <CustomLFS_QSPIFlash.h>
+    #if defined(QSPIFLASH_GUARD)
+      #include <helpers/nrf52/QSPIFlashGuard.h>
+    #endif
     DataStore store(InternalFS, QSPIFlash, rtc_clock);
+    bool ui_ext_storage_ok = false;   // shown on the e-ink Device page
   #else
     #if defined(EXTRAFS)
       #include <CustomLFS.h>
@@ -164,9 +168,21 @@ void setup() {
 #if defined(NRF52_PLATFORM) || defined(STM32_PLATFORM)
   InternalFS.begin();
   #if defined(QSPIFLASH)
-    if (!QSPIFlash.begin()) {
-      // debug output might not be available at this point, might be too early. maybe should fall back to InternalFS here?
-      MESH_DEBUG_PRINTLN("CustomLFS_QSPIFlash: failed to initialize");
+    bool qspi_ok = true;
+    #if defined(QSPIFLASH_GUARD)
+      // CustomLFS formats on mount failure; refuse to start it unless that is harmless.
+      QSPIGuardInfo qg = qspiGuardProbe();
+      qspi_ok = qspiGuardAllowsMount(qg.result);
+      MESH_DEBUG_PRINTLN("QSPI guard: JEDEC %02X %02X %02X, result %d", qg.jedec[0], qg.jedec[1], qg.jedec[2], (int)qg.result);
+    #endif
+    if (qspi_ok && !QSPIFlash.begin()) {
+      qspi_ok = false;
+    }
+    ui_ext_storage_ok = qspi_ok;
+    if (!qspi_ok) {
+      // Keep contacts/channels on InternalFS; never touch the unmounted QSPI FS.
+      MESH_DEBUG_PRINTLN("CustomLFS_QSPIFlash: not mounted, using InternalFS only");
+      store.disableSecondaryFS();
     } else {
       MESH_DEBUG_PRINTLN("CustomLFS_QSPIFlash: initialized successfully");
     }
@@ -348,6 +364,7 @@ static void loopDuringDisplayRefresh() {
   if (active) return;
   active = true;
   loopCore();
+  board.loop();   // feeds the watchdog: a deep clean of the panel takes longer than half its timeout
   active = false;
 }
 #endif

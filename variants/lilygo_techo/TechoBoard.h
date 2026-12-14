@@ -20,7 +20,11 @@ public:
   uint16_t getBattMilliVolts() override;
 
   const char* getManufacturerName() const override {
+#ifdef LILYGO_TECHO_PLUS
+    return "LilyGo T-Echo Plus";
+#else
     return "LilyGo T-Echo";
+#endif
   }
 
   void shutdownPeripherals() override {
@@ -40,5 +44,25 @@ public:
     #ifdef PIN_PWR_EN
     digitalWrite(PIN_PWR_EN, LOW);
     #endif
+    #ifdef PIN_DRV_EN
+    digitalWrite(PIN_DRV_EN, LOW);    // haptic driver off (T-Echo Plus)
+    #endif
+    #ifdef PIN_BUZZER
+    pinMode(PIN_BUZZER, OUTPUT);
+    digitalWrite(PIN_BUZZER, LOW);    // no DC through the buzzer while off
+    #endif
+  }
+
+  // System OFF with wake on user button (active low). Wait for release first,
+  // otherwise the level-sensed pin wakes the MCU immediately.
+  void powerOff() override {
+  #ifdef PIN_USER_BTN
+    pinMode(PIN_USER_BTN, INPUT_PULLUP);
+    uint32_t t0 = millis();
+    while (digitalRead(PIN_USER_BTN) == LOW && millis() - t0 < 10000) delay(10);
+    delay(50);  // debounce
+    nrf_gpio_cfg_sense_input(g_ADigitalPinMap[PIN_USER_BTN], NRF_GPIO_PIN_PULLUP, NRF_GPIO_PIN_SENSE_LOW);
+  #endif
+    NRF52Board::powerOff();
   }
 };

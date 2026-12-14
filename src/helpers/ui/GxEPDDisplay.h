@@ -10,6 +10,7 @@
 #include <GxEPD2_4C.h>
 #include <GxEPD2_7C.h>
 #include <Fonts/FreeSans9pt7b.h>
+#include "DashFonts.h"
 #include <Fonts/FreeSansBold12pt7b.h>
 #include <Fonts/FreeSans18pt7b.h>
 #include <CRC32.h>
@@ -20,17 +21,25 @@ class GxEPDDisplay : public DisplayDriver {
 
 #if defined(EINK_DISPLAY_MODEL)
   GxEPD2_BW<EINK_DISPLAY_MODEL, EINK_DISPLAY_MODEL::HEIGHT> display;
-  const float scale_x  = EINK_SCALE_X; 
-  const float scale_y  = EINK_SCALE_Y;
-  const float offset_x = EINK_X_OFFSET;
-  const float offset_y = EINK_Y_OFFSET;
+  #define EINK_DEF_SCALE_X  EINK_SCALE_X
+  #define EINK_DEF_SCALE_Y  EINK_SCALE_Y
+  #define EINK_DEF_OFFSET_X EINK_X_OFFSET
+  #define EINK_DEF_OFFSET_Y EINK_Y_OFFSET
 #else
   GxEPD2_BW<GxEPD2_150_BN, 200> display;
-  const float scale_x  = 1.5625f;
-  const float scale_y  = 1.5625f;
-  const float offset_x = 0;
-  const float offset_y = 10;
+  #define EINK_DEF_SCALE_X  1.5625f
+  #define EINK_DEF_SCALE_Y  1.5625f
+  #define EINK_DEF_OFFSET_X 0
+  #define EINK_DEF_OFFSET_Y 10
 #endif
+  float scale_x  = EINK_DEF_SCALE_X;
+  float scale_y  = EINK_DEF_SCALE_Y;
+  float offset_x = EINK_DEF_OFFSET_X;
+  float offset_y = EINK_DEF_OFFSET_Y;
+  bool _native = false;
+  int _ascent = 0;
+  const GFXfont* _font = NULL;     // native mode: cap height of current font, so text y is the top
+  void applyNativeMode(bool on);
   bool _init = false;
   bool _isOn = false;
   uint16_t _curr_color;
@@ -74,7 +83,18 @@ public:
   void fillRect(int x, int y, int w, int h) override;
   void drawRect(int x, int y, int w, int h) override;
   void drawXbm(int x, int y, const uint8_t* bits, int w, int h) override;
+  bool setNativeMode(bool on) override;
+  void drawPixel(int x, int y) override;
+  bool drawTextSplit(int x, int y, const char* str, int split_x) override;
+  void drawLine(int x0, int y0, int x1, int y1) override;
+  void drawCircle(int x, int y, int r) override;
+  void fillCircle(int x, int y, int r) override;
+  void drawRoundRect(int x, int y, int w, int h, int r) override;
+  void fillRoundRect(int x, int y, int w, int h, int r) override;
+  void fillDither(int x, int y, int w, int h) override;
+  void turnOffKeepImage() override;
   void drawSleepIcon();
   uint16_t getTextWidth(const char* str) override;
   void endFrame() override;
+  void deepClean(int cycles) override;
 };

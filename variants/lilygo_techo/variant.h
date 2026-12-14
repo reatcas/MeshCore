@@ -68,6 +68,8 @@
 #define PIN_QSPI_IO2            (7)
 #define PIN_QSPI_IO3            (5)
 
+// Supplied with ZD25WQ16B (JEDEC BA 60 15) or MX25R1635F (C2 28 15), 2 MB.
+// CustomLFS_QSPIFlash detects the part by JEDEC ID; these macros are informational.
 #define EXTERNAL_FLASH_DEVICES ZD25WQ16BUIGR
 #define EXTERNAL_FLASH_USE_QSPI
 
@@ -92,9 +94,6 @@
 
 #define PIN_BUTTON2             (11)
 #define BUTTON_PIN2             PIN_BUTTON2
-
-#define EXTERNAL_FLASH_DEVICES MX25R1635F
-#define EXTERNAL_FLASH_USE_QSPI
 
 ////////////////////////////////////////////////////////////////////////////////
 // Lora

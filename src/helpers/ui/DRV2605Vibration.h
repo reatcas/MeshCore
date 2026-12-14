@@ -23,6 +23,7 @@ class DRV2605Vibration {
 public:
   void begin();       // power up and init the DRV2605
   void trigger(bool force = false);   // trigger vibration; force skips the cooldown
+  void play(const uint8_t* seq, int n, bool force = false);   // effect sequence (max 7); 0x80|t = pause of t * 10 ms
   void loop();        // no-op, the DRV2605 plays effects autonomously
   bool isVibrating();
   void stop();        // stop vibration immediately

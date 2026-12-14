@@ -21,5 +21,11 @@ public:
   virtual int render(DisplayDriver& display) =0;   // return value is number of millis until next render
   virtual bool handleInput(char c) { return false; }
   virtual void poll() { }
+  // label of the screen's main action (sent as KEY_ENTER), for context menus; val may receive a state
+  virtual const char* primaryAction(char* val, int val_size) { return NULL; }
+  // optional second action (sent as KEY_SELECT)
+  virtual const char* secondaryAction(char* val, int val_size) { return NULL; }
+  // optional third action (sent as KEY_CONTEXT_MENU)
+  virtual const char* tertiaryAction(char* val, int val_size) { return NULL; }
 };
 

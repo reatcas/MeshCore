@@ -55,7 +55,7 @@ void DataStore::begin() {
   _ContactsChannelsTotalBlocks = _getContactsChannelsFS()->_getFS()->cfg->block_count;
   checkAdvBlobFile();
   #if defined(EXTRAFS) || defined(QSPIFLASH)
-  migrateToSecondaryFS();
+  if (_fsExtra) migrateToSecondaryFS();
   #endif
 #else
   // init 'blob store' support
@@ -408,9 +408,11 @@ void DataStore::migrateToSecondaryFS() {
         count++;
       }
     }
+    bool copied = oldAdvBlobs && newAdvBlobs;
     if (oldAdvBlobs) oldAdvBlobs.close();
     if (newAdvBlobs) newAdvBlobs.close();
-    _fs->remove("/adv_blobs");
+    if (copied) _fs->remove("/adv_blobs");     // delete the source only after a full copy
+    else _fsExtra->remove("/adv_blobs");  // drop a partial copy, retry next boot
     }
   }
   if (!_fsExtra->exists("/contacts3")) {
@@ -418,16 +420,19 @@ void DataStore::migrateToSecondaryFS() {
       File oldFile = openRead(_fs, "/contacts3");
       File newFile = openWrite(_fsExtra, "/contacts3");
 
-      if (oldFile && newFile) {
+      bool copied = oldFile && newFile;
+      if (copied) {
         uint8_t buf[64];
         int n;
         while ((n = oldFile.read(buf, sizeof(buf))) > 0) {
-          newFile.write(buf, n);
+          if (newFile.write(buf, n) != (size_t)n) { copied = false; break; }
         }
+        if (copied && newFile.size() != oldFile.size()) copied = false;
       }
       if (oldFile) oldFile.close();
       if (newFile) newFile.close();
-      _fs->remove("/contacts3");
+      if (copied) _fs->remove("/contacts3");     // delete the source only after a full copy
+      else _fsExtra->remove("/contacts3");  // drop a partial copy, retry next boot
     }
   }
   if (!_fsExtra->exists("/channels2")) {
@@ -435,16 +440,19 @@ void DataStore::migrateToSecondaryFS() {
       File oldFile = openRead(_fs, "/channels2");
       File newFile = openWrite(_fsExtra, "/channels2");
 
-      if (oldFile && newFile) {
+      bool copied = oldFile && newFile;
+      if (copied) {
         uint8_t buf[64];
         int n;
         while ((n = oldFile.read(buf, sizeof(buf))) > 0) {
-          newFile.write(buf, n);
+          if (newFile.write(buf, n) != (size_t)n) { copied = false; break; }
         }
+        if (copied && newFile.size() != oldFile.size()) copied = false;
       }
       if (oldFile) oldFile.close();
       if (newFile) newFile.close();
-      _fs->remove("/channels2");
+      if (copied) _fs->remove("/channels2");     // delete the source only after a full copy
+      else _fsExtra->remove("/channels2");  // drop a partial copy, retry next boot
     }
   }
   // cleanup nodes which have been testing the extra fs, copy _main.id and new_prefs back to primary
@@ -484,10 +492,10 @@ void DataStore::migrateToSecondaryFS() {
   if (_fs->exists("/adv_blobs")) {
     _fs->remove("/adv_blobs");
   }
-  if (_fs->exists("/contacts3")) {
+  if (_fs->exists("/contacts3") && _fsExtra->exists("/contacts3")) {
     _fs->remove("/contacts3");
   }
-  if (_fs->exists("/channels2")) {
+  if (_fs->exists("/channels2") && _fsExtra->exists("/channels2")) {
     _fs->remove("/channels2");
   }
   if (_fsExtra->exists("/_main.id")) {

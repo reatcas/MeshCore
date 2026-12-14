@@ -1,5 +1,6 @@
 
 #include "GxEPDDisplay.h"
+#include "GFXSplitText.h"
 
 #ifndef DISPLAY_ROTATION
   #define DISPLAY_ROTATION 3
@@ -115,13 +116,43 @@ void GxEPDDisplay::blankScreen() {
   last_display_crc_value = 0;
 }
 
+void GxEPDDisplay::deepClean(int cycles) {
+  if (!_init) return;
+  for (int i = 0; i < cycles; i++) {
+    if (_busy_hook) display.epd2.setBusyCallback(busyCallback, this);
+    display.clearScreen(0x00);
+    blankScreen();   // white, counters reset
+  }
+}
+
 void GxEPDDisplay::clear() {
   display.fillScreen(GxEPD_WHITE);
   display.setTextColor(GxEPD_BLACK);
   display_crc.reset();
 }
 
+void GxEPDDisplay::applyNativeMode(bool on) {
+  _native = on;
+  if (on) {
+    scale_x = scale_y = 1.0f;
+    offset_x = offset_y = 0;
+    setLogicalSize(display.width(), display.height());
+  } else {
+    scale_x = EINK_DEF_SCALE_X; scale_y = EINK_DEF_SCALE_Y;
+    offset_x = EINK_DEF_OFFSET_X; offset_y = EINK_DEF_OFFSET_Y;
+    setLogicalSize(128, 128);
+  }
+  display.setTextWrap(!on);
+}
+
+bool GxEPDDisplay::setNativeMode(bool on) {
+  display_crc.update<bool>(on);
+  if (on != _native) applyNativeMode(on);
+  return true;
+}
+
 void GxEPDDisplay::startFrame(ColorVal bkg) {
+  if (_native) applyNativeMode(false);
   display.fillScreen(bkg);
   display.setTextColor(_curr_color = UIColor::primary_txt);
   display_crc.reset();
@@ -144,20 +175,33 @@ void GxEPDDisplay::startFrame(ColorVal bkg) {
 
 void GxEPDDisplay::setTextSize(int sz) {
   display_crc.update<int>(sz);
+  const GFXfont* f;
   switch(sz) {
     case 1:  // Small
-      display.setFont(&FreeSans9pt7b);
+      f = &FreeSans9pt7b;
       break;
     case 2:  // Medium Bold
-      display.setFont(&FreeSansBold12pt7b);
+      f = &FreeSansBold12pt7b;
       break;
     case 3:  // Large
-      display.setFont(&FreeSans18pt7b);
+      f = &FreeSans18pt7b;
       break;
+    case TEXT_SIZE_S:  f = &DashFontS;  break;
+    case TEXT_SIZE_M:  f = &DashFontM;  break;
+    case TEXT_SIZE_L:  f = &DashFontL;  break;
+    case TEXT_SIZE_XL: f = &DashFontXL; break;
+    case TEXT_SIZE_XS: f = &DashFontXS; break;
+    case TEXT_SIZE_R:  f = &DashFontR;  break;
+    case TEXT_SIZE_T:  f = &DashFontT;  break;
     default:
-      display.setFont(&FreeSans9pt7b);
+      f = &FreeSans9pt7b;
       break;
   }
+  display.setFont(f);
+  _font = f;
+  // cap height, so native-mode text y is the top of capitals ('0' for digit-only fonts)
+  char ref = (f->last >= 'H') ? 'H' : '0';
+  _ascent = -(int8_t)pgm_read_byte(&f->glyph[ref - f->first].yOffset);
 }
 
 void GxEPDDisplay::setColor(ColorVal c) {
@@ -168,7 +212,8 @@ void GxEPDDisplay::setColor(ColorVal c) {
 void GxEPDDisplay::setCursor(int x, int y) {
   display_crc.update<int>(x);
   display_crc.update<int>(y);
-  display.setCursor((x+offset_x)*scale_x, (y+offset_y)*scale_y);
+  if (_native) display.setCursor(x, y + _ascent);
+  else display.setCursor((x+offset_x)*scale_x, (y+offset_y)*scale_y);
 }
 
 void GxEPDDisplay::print(const char* str) {
@@ -237,10 +282,70 @@ uint16_t GxEPDDisplay::getTextWidth(const char* str) {
   int16_t x1, y1;
   uint16_t w, h;
   display.getTextBounds(str, 0, 0, &x1, &y1, &w, &h);
+  if (_native) return x1 + w;
   return ceil((w + 1) / scale_x);
 }
 
+bool GxEPDDisplay::drawTextSplit(int x, int y, const char* str, int split_x) {
+  if (!_native) return false;
+  display_crc.update<int>(x); display_crc.update<int>(y); display_crc.update<int>(split_x);
+  display_crc.update<char>(str, strlen(str));
+  uint16_t fg = _curr_color, bg = (fg == GxEPD_BLACK) ? GxEPD_WHITE : GxEPD_BLACK;
+  gfxTextPixels(_font, x, y + _ascent, str, [&](int px, int py) {
+    display.drawPixel(px, py, px < split_x ? bg : fg);
+  });
+  return true;
+}
+
+void GxEPDDisplay::drawPixel(int x, int y) {
+  display_crc.update<int>(x);
+  display_crc.update<int>(y);
+  display.drawPixel(x*scale_x, y*scale_y, _curr_color);
+}
+
+void GxEPDDisplay::drawLine(int x0, int y0, int x1, int y1) {
+  display_crc.update<int>(x0); display_crc.update<int>(y0);
+  display_crc.update<int>(x1); display_crc.update<int>(y1);
+  display.drawLine(x0*scale_x, y0*scale_y, x1*scale_x, y1*scale_y, _curr_color);
+}
+
+void GxEPDDisplay::drawCircle(int x, int y, int r) {
+  display_crc.update<int>(x); display_crc.update<int>(y); display_crc.update<int>(r);
+  display.drawCircle(x*scale_x, y*scale_y, r*scale_x, _curr_color);
+}
+
+void GxEPDDisplay::fillCircle(int x, int y, int r) {
+  display_crc.update<int>(x); display_crc.update<int>(y); display_crc.update<int>(r | 0x10000);
+  display.fillCircle(x*scale_x, y*scale_y, r*scale_x, _curr_color);
+}
+
+void GxEPDDisplay::drawRoundRect(int x, int y, int w, int h, int r) {
+  display_crc.update<int>(x); display_crc.update<int>(y); display_crc.update<int>(w);
+  display_crc.update<int>(h); display_crc.update<int>(r);
+  display.drawRoundRect(x*scale_x, y*scale_y, w*scale_x, h*scale_y, r*scale_x, _curr_color);
+}
+
+void GxEPDDisplay::fillRoundRect(int x, int y, int w, int h, int r) {
+  display_crc.update<int>(x); display_crc.update<int>(y); display_crc.update<int>(w);
+  display_crc.update<int>(h); display_crc.update<int>(r | 0x10000);
+  display.fillRoundRect(x*scale_x, y*scale_y, w*scale_x, h*scale_y, r*scale_x, _curr_color);
+}
+
+void GxEPDDisplay::fillDither(int x, int y, int w, int h) {
+  display_crc.update<int>(x); display_crc.update<int>(y); display_crc.update<int>(w);
+  display_crc.update<int>(h | 0x20000);   // one CRC entry instead of one per pixel
+  for (int j = y; j < y + h; j++)
+    for (int i = x + ((x + j) & 1); i < x + w; i += 2) display.drawPixel(i*scale_x, j*scale_y, _curr_color);
+}
+
+void GxEPDDisplay::turnOffKeepImage() {
+  _isOn = false;
+  last_display_crc_value = 0;
+  display.hibernate();
+}
+
 void GxEPDDisplay::endFrame() {
+  if (_native) applyNativeMode(false);   // other code (sleep icon, next frame) expects logical coords
   if (_isOn == false) return;
   uint32_t crc = display_crc.finalize();
   if (crc != last_display_crc_value) {
